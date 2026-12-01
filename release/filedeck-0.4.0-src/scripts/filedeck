@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# FileDeck 管理命令
+set -euo pipefail
+
+META="${FILEDECK_META:-/etc/filedeck/install.env}"
+if [ ! -f "$META" ]; then
+  META="$HOME/.config/filedeck/install.env"
+fi
+if [ ! -f "$META" ]; then
+  echo "找不到 FileDeck 安装信息（$META）。" >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+. "$META"
+
+: "${FILEDECK_ROOT:?install.env 缺少 FILEDECK_ROOT}"
+: "${FILEDECK_NODE:?install.env 缺少 FILEDECK_NODE}"
+: "${FILEDECK_CONFIG:?install.env 缺少 FILEDECK_CONFIG}"
+SCOPE="${FILEDECK_SCOPE:-system}"
+SERVICE="${FILEDECK_SERVICE:-filedeck}"
+NODE="${FILEDECK_NODE}"
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+
+SUDO=""
+if [ "$SCOPE" = "system" ] && [ "$(id -u)" -ne 0 ]; then
+  SUDO="sudo"
+fi
+
+usage() {
+  cat <<EOF
+FileDeck 管理命令
+
+用法：filedeck <命令> [参数]
+
+  info                 查看安装、端口、密码、访问地址
+  status               查看 systemd 状态
+  start                启动
+  stop                 停止
+  restart              重启
+  enable               设置开机自启
+  disable              取消开机自启
+  logs                 跟踪日志（Ctrl+C 退出）
+  config               显示配置文件
+  edit                 编辑 config.json
+  set-port <端口>      修改网页端口（默认 8090）并重启
+  set-password [密码]  修改登录密码并重启
+  set-lan on|off       开启 / 关闭局域网访问并重启
+  uninstall [--keep]   移除 systemd 服务，保留安装目录 / config.json / data/
+  uninstall --purge    彻底删除安装目录、config.json、data/、缓存和安装记录
+                        非交互环境需加 --yes；交互环境需输入 DELETE 确认
+  help                 显示本帮助
+
+配置：$FILEDECK_CONFIG
+安装：$FILEDECK_ROOT
+管理：$META
+EOF
+}
+
+config_json() {
+  $SUDO "$NODE" - "$FILEDECK_CONFIG" "$@" <<'NODE'
+const fs = require('fs');
+const file = process.argv[2];
+const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+const cmd = process.argv[3];
+if (cmd === 'read') {
+  console.log(JSON.stringify({ port: c.port || 8090, host: c.host || '0.0.0.0', password: c.password || '' }));
+} else if (cmd === 'port') {
+  c.port = Number(process.argv[4]);
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
+} else if (cmd === 'password') {
+  c.password = process.argv[4];
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
+} else if (cmd === 'lan') {
+  c.host = process.argv[4] === 'on' ? '0.0.0.0' : '127.0.0.1';
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
+}
+NODE
+}
+
+service_cmd() {
+  if [ "$SCOPE" = "user" ]; then
+    systemctl --user "$@" "$SERVICE"
+  else
+    $SUDO systemctl "$@" "$SERVICE"
+  fi
+}
+
+journal_cmd() {
+  if [ "$SCOPE" = "user" ]; then
+    journalctl --user -u "$SERVICE" -f
+  else
+    $SUDO journalctl -u "$SERVICE" -f
+  fi
+}
+
+restart_or_notice() {
+  if [ "$SCOPE" = "user" ] && [ ! -f "$HOME/.config/systemd/user/$SERVICE.service" ]; then
+    echo "配置已保存；当前是 --no-service 安装，请手动启动服务。"
+    return 0
+  fi
+  if [ "$SCOPE" = "system" ] && [ ! -f "/etc/systemd/system/$SERVICE.service" ]; then
+    echo "配置已保存；当前没有注册 systemd 服务，请手动启动。"
+    return 0
+  fi
+  service_cmd restart
+}
+
+print_info() {
+  local info
+  info="$(config_json read)"
+  "$NODE" -e '
+    const i = JSON.parse(process.argv[1]);
+    console.log("FileDeck 安装信息");
+    console.log("  安装目录: " + process.argv[2]);
+    console.log("  配置文件: " + process.argv[3]);
+    console.log("  服务范围: " + process.argv[4]);
+    console.log("  监听地址: " + (i.host === "127.0.0.1" ? "仅本机" : "局域网"));
+    console.log("  端口:     " + i.port);
+    console.log("  密码:     " + i.password);
+    console.log("  本机访问: http://127.0.0.1:" + i.port);
+    if (i.host === "0.0.0.0" || i.host === "::") {
+      const os = require("os");
+      for (const list of Object.values(os.networkInterfaces())) {
+        for (const n of list || []) {
+          if (n.family === "IPv4" && !n.internal) console.log("  局域网:   http://" + n.address + ":" + i.port);
+        }
+      }
+    }
+    console.log("");
+    console.log("管理: filedeck help");
+  ' "$info" "$FILEDECK_ROOT" "$FILEDECK_CONFIG" "$SCOPE"
+}
+
+case "${1:-help}" in
+  help|-h|--help|-v|--version) usage ;;
+  info) print_info ;;
+  status) service_cmd status --no-pager ;;
+  start) service_cmd start ;;
+  stop) service_cmd stop ;;
+  restart) service_cmd restart ;;
+  enable) if [ "$SCOPE" = "user" ]; then systemctl --user enable "$SERVICE"; else $SUDO systemctl enable "$SERVICE"; fi ;;
+  disable) if [ "$SCOPE" = "user" ]; then systemctl --user disable "$SERVICE"; else $SUDO systemctl disable "$SERVICE"; fi ;;
+  logs) journal_cmd ;;
+  config) $SUDO cat "$FILEDECK_CONFIG" ;;
+  edit) $SUDO "${EDITOR:-nano}" "$FILEDECK_CONFIG" ;;
+  set-port)
+    port="${2:-}"
+    if [ -z "$port" ]; then read -r -p "新端口 [8090]: " port; port="${port:-8090}"; fi
+    case "$port" in *[!0-9]*|'') echo "无效端口：$port" >&2; exit 1 ;; esac
+    if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then echo "端口需在 1-65535" >&2; exit 1; fi
+    config_json port "$port"
+    restart_or_notice
+    print_info
+    ;;
+  set-password)
+    password="${2:-}"
+    if [ -z "$password" ]; then read -r -s -p "新密码（留空取消）: " password; echo; fi
+    if [ -z "$password" ]; then echo "已取消"; exit 0; fi
+    config_json password "$password"
+    restart_or_notice
+    echo "✓ 密码已更新"
+    ;;
+  set-lan)
+    mode="${2:-}"
+    if [ "$mode" != "on" ] && [ "$mode" != "off" ]; then echo "用法：filedeck set-lan on|off" >&2; exit 1; fi
+    config_json lan "$mode"
+    restart_or_notice
+    print_info
+    ;;
+  uninstall) shift; exec "$FILEDECK_ROOT/uninstall.sh" "$@" ;;
+  *) echo "未知命令：$1" >&2; usage; exit 2 ;;
+esac

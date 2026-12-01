@@ -1,0 +1,57 @@
+{
+  "name": "filedeck",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "test:ui": "node scripts/reset-test-settings.mjs && node scripts/smoke.mjs",
+    "install-service": "bash scripts/install.sh",
+    "uninstall-service": "bash scripts/uninstall.sh",
+    "package": "bash scripts/package.sh",
+    "test:write": "node scripts/reset-test-settings.mjs && node scripts/write-ui.mjs",
+    "test:files": "node scripts/reset-test-settings.mjs && node scripts/features3.mjs",
+    "test:pdf": "node scripts/reset-test-settings.mjs && node scripts/pdf-features.mjs",
+    "test:window": "node scripts/reset-test-settings.mjs && node scripts/preview-window.mjs",
+    "test:select": "node scripts/reset-test-settings.mjs && node scripts/selection-zip.mjs",
+    "test:archive": "node scripts/reset-test-settings.mjs && node scripts/archive-actions.mjs",
+    "test:bgmenu": "node scripts/reset-test-settings.mjs && node scripts/bg-menu.mjs",
+    "test:terminal": "node scripts/reset-test-settings.mjs && node scripts/terminal.mjs",
+    "test:layout": "node scripts/reset-test-settings.mjs && node scripts/layout.mjs",
+    "test:keyboard": "node scripts/reset-test-settings.mjs && node scripts/keyboard.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "docx-preview": "^0.4.1",
+    "dompurify": "^3.5.0",
+    "highlight.js": "^11.12.0",
+    "js-yaml": "^5.5.0",
+    "markdown-it": "^15.0.3",
+    "pdfjs-dist": "4.10.38",
+    "qrcode-terminal": "^0.12.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/markdown-it": "^14.2.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "optionalDependencies": {
+    "node-pty": "^1.1.0"
+  }
+}

@@ -1,0 +1,21 @@
+
+import { chromium } from 'playwright-core';
+const exe = process.env.HOME + '/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome';
+const BASE = 'http://127.0.0.1:8090';
+const PDF = '/home/sunyaoyu/Downloads/Book7_Visualizations-for-Machine-Learning/Book7_Ch13_决策树__机器学习__鸢尾花书__从加减乘除到机器学习.pdf';
+const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+const errs=[];
+page.on('console', m=>{ if(m.type()==='error') errs.push(m.text().slice(0,300)); });
+page.on('pageerror', e=>errs.push('PAGE '+e.message.slice(0,300)));
+await page.goto(BASE, { waitUntil:'networkidle' });
+await page.fill('input[type=password]','beijing2008');
+await page.click('button[type=submit]');
+await page.waitForSelector('.row');
+await page.goto(BASE + '/?pdf=1&path=' + encodeURIComponent(PDF), { waitUntil:'networkidle' });
+await page.waitForTimeout(7000);
+console.log('canvas', await page.locator('.pdf-page canvas').count());
+console.log('err', (await page.locator('.empty.error').innerText().catch(()=>'none')).slice(0,300));
+console.log('consoleErrs', errs.slice(0,3));
+await browser.close();
