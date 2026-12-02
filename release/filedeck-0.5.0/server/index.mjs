@@ -818,6 +818,23 @@ async function handleApi(req, res, url) {
         writeSettings({ favorites: [...favorites, item] });
         return sendJson(res, 200, { ok: true, favorites: [...favorites, item] });
       }
+      if (req.method === 'PUT') {
+        let body;
+        try { body = JSON.parse(await readBody(req)); } catch { throw new HttpError(400, '请求格式错误'); }
+        const id = String(body?.id || '');
+        const favorites = readSettings().favorites;
+        const index = favorites.findIndex((f) => f.id === id);
+        if (index < 0) throw new HttpError(404, '收藏不存在');
+        const target = resolveSafe(String(body?.path || ''));
+        const st = await fsp.stat(target);
+        if (!st.isDirectory()) throw new HttpError(400, '收藏路径必须是文件夹');
+        const label = String(body?.label || '').trim() || path.basename(target) || target;
+        if (label.length > 40) throw new HttpError(400, '标签不能超过 40 个字符');
+        if (favorites.some((f) => f.id !== id && f.path === target)) throw new HttpError(400, '这个路径已经收藏过了');
+        const next = favorites.map((f) => f.id === id ? { ...f, label, path: target } : f);
+        writeSettings({ favorites: next });
+        return sendJson(res, 200, { ok: true, favorites: next });
+      }
       if (req.method === 'DELETE') {
         const id = String(url.searchParams.get('id') || '');
         const favorites = readSettings().favorites;

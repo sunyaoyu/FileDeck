@@ -80,6 +80,12 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, label }),
     }),
+  updateFavorite: (id: string, path: string, label: string) =>
+    request<{ ok: boolean; favorites: FavoriteItem[] }>('/api/favorites', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, path, label }),
+    }),
   deleteFavorite: (id: string) =>
     request<{ ok: boolean; favorites: FavoriteItem[] }>('/api/favorites?id=' + encodeURIComponent(id), { method: 'DELETE' }),
   text: (path: string) => request<{ text: string; encoding: string; truncated: boolean; size: number }>(

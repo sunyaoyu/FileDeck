@@ -8,7 +8,7 @@ const checks = [];
 const check = (name, ok, extra = '') => checks.push({ name, ok, extra });
 
 const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox'] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -53,10 +53,26 @@ await page.locator('.fav-row').first().click();
 await page.waitForTimeout(350);
 check('点击收藏跳转路径', page.url().includes('path=%2Ftmp%2Ffd-samples'), page.url());
 
+await page.locator('.fav-row').first().click({ button: 'right' });
+await page.waitForSelector('.context-menu');
+const menuText = await page.locator('.context-menu').innerText();
+check('右键收藏有编辑 / 复制 / 删除', menuText.includes('编辑') && menuText.includes('复制路径') && menuText.includes('删除'));
+await page.locator('.context-menu button', { hasText: '编辑' }).click();
+await page.waitForSelector('.fav-form');
+await page.locator('.fav-input').nth(0).fill('SamplesEdited');
+await page.locator('.fav-form button', { hasText: '保存' }).click();
+await page.waitForTimeout(300);
+check('收藏可编辑标签', (await page.locator('.fav-name').first().innerText()) === 'SamplesEdited');
+await page.locator('.fav-row').first().click({ button: 'right' });
+await page.waitForSelector('.context-menu');
+await page.locator('.context-menu button', { hasText: '复制路径' }).click();
+await page.waitForTimeout(200);
+const copiedPath = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+check('收藏可复制路径', copiedPath === '/tmp/fd-samples', copiedPath);
+
 await page.locator('.fav-row').nth(1).click({ button: 'right' });
 await page.waitForSelector('.context-menu');
-check('右键收藏有删除菜单', (await page.locator('.context-menu').innerText()).includes('删除收藏'));
-await page.locator('.context-menu button', { hasText: '删除收藏' }).click();
+await page.locator('.context-menu button', { hasText: '删除' }).click();
 await page.waitForTimeout(250);
 await page.reload({ waitUntil: 'networkidle' });
 await page.waitForSelector('.favorites-panel');
