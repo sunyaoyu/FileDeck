@@ -1,6 +1,12 @@
 import type { ArchiveEntry, Config, Entry, ListResponse, Meta } from './types';
 import type { LayoutConfig } from './layout';
 
+export interface FavoriteItem {
+  id: string;
+  label: string;
+  path: string;
+}
+
 export interface BackgroundHistoryItem {
   id?: string;
   date?: string;
@@ -67,6 +73,15 @@ export const api = {
   list: (path: string) => request<ListResponse>('/api/list?path=' + encodeURIComponent(path)),
   meta: (path: string) => request<Meta>('/api/meta?path=' + encodeURIComponent(path)),
   usage: (path: string) => request<{ size: number; files: number; dirs: number }>('/api/usage?path=' + encodeURIComponent(path)),
+  favorites: () => request<{ favorites: FavoriteItem[] }>('/api/favorites'),
+  addFavorite: (path: string, label: string) =>
+    request<{ ok: boolean; favorites: FavoriteItem[] }>('/api/favorites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, label }),
+    }),
+  deleteFavorite: (id: string) =>
+    request<{ ok: boolean; favorites: FavoriteItem[] }>('/api/favorites?id=' + encodeURIComponent(id), { method: 'DELETE' }),
   text: (path: string) => request<{ text: string; encoding: string; truncated: boolean; size: number }>(
     '/api/text?path=' + encodeURIComponent(path)
   ),

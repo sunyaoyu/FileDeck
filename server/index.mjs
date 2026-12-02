@@ -368,6 +368,7 @@ const DEFAULT_SETTINGS = {
   bgOpacity: 0.45,
   bgCustomId: null,
   bgBingDate: null,
+  favorites: [],
 };
 
 function readSettings() {
@@ -393,6 +394,9 @@ function readSettings() {
     bgOpacity: Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 0.45,
     bgCustomId: typeof raw.bgCustomId === 'string' ? raw.bgCustomId : null,
     bgBingDate: /^[0-9]{8}$/.test(String(raw.bgBingDate || '')) ? String(raw.bgBingDate) : null,
+    favorites: Array.isArray(raw.favorites)
+      ? raw.favorites.filter((f) => f && typeof f.id === 'string' && typeof f.path === 'string' && typeof f.label === 'string').slice(0, 60)
+      : [],
   };
 }
 
@@ -413,6 +417,9 @@ function writeSettings(patch = {}) {
     bgOpacity: Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : current.bgOpacity,
     bgCustomId: typeof next.bgCustomId === 'string' ? next.bgCustomId : null,
     bgBingDate: /^[0-9]{8}$/.test(String(next.bgBingDate || '')) ? String(next.bgBingDate) : null,
+    favorites: Array.isArray(next.favorites)
+      ? next.favorites.filter((f) => f && typeof f.id === 'string' && typeof f.path === 'string' && typeof f.label === 'string').slice(0, 60)
+      : [],
     updatedAt: Date.now(),
   };
   const tmp = APPEARANCE_FILE + '.tmp';
@@ -790,6 +797,36 @@ async function handleApi(req, res, url) {
       const st = await fsp.stat(file);
       if (!st.isDirectory()) return sendJson(res, 200, { size: st.size, files: 1, dirs: 0 });
       return sendJson(res, 200, await folderUsage(file));
+    }
+
+    case '/api/favorites': {
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { favorites: readSettings().favorites });
+      }
+      if (req.method === 'POST') {
+        let body;
+        try { body = JSON.parse(await readBody(req)); } catch { throw new HttpError(400, '请求格式错误'); }
+        const target = resolveSafe(String(body?.path || ''));
+        const st = await fsp.stat(target);
+        if (!st.isDirectory()) throw new HttpError(400, '收藏路径必须是文件夹');
+        const label = String(body?.label || '').trim() || path.basename(target) || target;
+        if (label.length > 40) throw new HttpError(400, '标签不能超过 40 个字符');
+        const favorites = readSettings().favorites;
+        if (favorites.some((f) => f.path === target)) throw new HttpError(400, '这个路径已经收藏过了');
+        if (favorites.length >= 60) throw new HttpError(400, '收藏夹最多 60 项');
+        const item = { id: crypto.randomUUID(), label, path: target };
+        writeSettings({ favorites: [...favorites, item] });
+        return sendJson(res, 200, { ok: true, favorites: [...favorites, item] });
+      }
+      if (req.method === 'DELETE') {
+        const id = String(url.searchParams.get('id') || '');
+        const favorites = readSettings().favorites;
+        const next = favorites.filter((f) => f.id !== id);
+        if (next.length === favorites.length) throw new HttpError(404, '收藏不存在');
+        writeSettings({ favorites: next });
+        return sendJson(res, 200, { ok: true, favorites: next });
+      }
+      throw new HttpError(405, '不支持的请求方法');
     }
 
     case '/api/text': {

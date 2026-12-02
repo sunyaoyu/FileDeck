@@ -1,6 +1,6 @@
 # FileDeck 部署、使用与运维手册
 
-> 版本：0.4.0  
+> 版本：0.5.0  
 > 适用系统：Ubuntu / Debian / Kali / Deepin / Fedora / CentOS Stream / RHEL / Arch（x86_64、ARM64、ARMv7）  
 > 文档更新：2026-11-25
 
@@ -50,8 +50,8 @@ curl http://127.0.0.1:8090/healthz   # 健康检查，应返回 {"ok":true}
 
 ~~~bash
 npm run package
-# release/filedeck-0.4.0-linux-any.tar.gz
-# release/filedeck-0.4.0-src.tar.gz
+# release/filedeck-0.5.0-linux-any.tar.gz
+# release/filedeck-0.5.0-src.tar.gz
 ~~~
 
 运行时安装包和源码包会同时生成，各自带 `.sha256` 校验文件。源码包包含 `src/`、`server/`、`scripts/`、`docs/`、`package.json`、`package-lock.json`、`index.html` 和构建配置，不包含 `node_modules/`、`dist/`、`data/`、`config.json`。
@@ -59,16 +59,16 @@ npm run package
 把压缩包拷贝到新机器：
 
 ~~~bash
-tar -xzf filedeck-0.4.0-linux-any.tar.gz
-cd filedeck-0.4.0
+tar -xzf filedeck-0.5.0-linux-any.tar.gz
+cd filedeck-0.5.0
 sudo bash install.sh
 ~~~
 
 源码包用法：
 
 ~~~bash
-tar -xzf filedeck-0.4.0-src.tar.gz
-cd filedeck-0.4.0-src
+tar -xzf filedeck-0.5.0-src.tar.gz
+cd filedeck-0.5.0-src
 npm ci
 npm run build
 npm run test:ui   # 可选
@@ -198,6 +198,7 @@ FileDeck 是一个**跑在 Linux 上的网页文件管理器 + 文件预览器**
 | 分类 | 能力 |
 |---|---|
 | 目录浏览 | 左侧懒加载目录树、列表 / 网格切换、按名称 / 大小 / 时间排序、隐藏点文件开关；所有文件夹统一高亮，当前路径及全部上级用橙红/森林绿标识；面包屑全高亮、末级强调色；地址栏（Ctrl/⌘+L，支持 `~`） |
+| 收藏夹 | 目录树下方可添加「标签 + 绝对路径」，点击跳转，右键删除；数字标签按 SCI 配色循环，相邻颜色不同；与目录树之间的分隔条可拖动高度、双击复位，背景透明度与目录树一致，数据保存在服务端 |
 | 文件管理 | 新建文件 / 文件夹、拖拽上传、带进度条、覆盖确认、单文件 / 文件夹 / 多选打包下载、多选创建 ZIP、重命名、压缩文件解压到指定目录、复制 / 剪切 / 粘贴、同名自动改名、回收站、还原、永久删除、受保护目录拒绝删除 |
 | 多选 | 列表 / 网格复选框、表头全选、`Ctrl/⌘ + 点击` 切换、`Shift + 点击` 范围选择、空白处鼠标拖拽划选；多选右键打包成 ZIP，文件夹递归打包 |
 | 预览 | 文本 / 代码（语法高亮、UTF-8/GB18030/UTF-16 自动识别）、Markdown（大纲显示 / 隐藏 / 拖动调宽 / 跳转、透明度低10%，文字可复制）、图片（缩放 / 旋转 / 1:1）、PDF（书签目录可显示 / 隐藏 / 调宽、透明度低10%，查找、文字选中 / 复制、全屏、夜间模式、双页、连续滚动，工具栏跟随系统磨砂透明度）、音视频（Range 拖动）、Word、Excel / CSV、PPT（转 PDF）、压缩包、R Markdown、Jupyter Notebook、字体、HTML（沙箱）、十六进制 |
@@ -232,7 +233,7 @@ ExecStart=/home/sunyaoyu/.nvm/versions/node/v24.22.3/bin/node /home/sunyaoyu/wor
 2. **修复优雅退出**：`SIGTERM` / `SIGINT` / `SIGHUP` 时主动关闭终端会话、WebSocket 和所有 HTTP 连接，避免停止服务卡 60 秒。
 3. **修复只读默认值**：`config.json` 缺少 `readOnly` 字段时，不再被误判为只读。
 4. **增强安装脚本**：支持 `--fast`、`--system`（系统级服务）、自动健康检查、清晰的状态 / 日志命令提示，并处理路径中的空格。
-5. **重新构建前端**并跑完 162 项自动化检查（36 项浏览 / 预览、16 项写入、22 项文件操作、9 项 PDF 文字层 / 全屏 / 目录、14 项预览弹窗、12 项多选 / 打包下载、6 项压缩 / 解压、8 项空白右键菜单、22 项终端、11 项窗口布局、6 项键盘导航），全部通过。
+5. **重新构建前端**并跑完 171 项自动化检查（36 项浏览 / 预览、16 项写入、22 项文件操作、9 项 PDF 文字层 / 全屏 / 目录、14 项预览弹窗、12 项多选 / 打包下载、6 项压缩 / 解压、8 项空白右键菜单、22 项终端、11 项窗口布局、6 项键盘导航、9 项收藏夹），全部通过。
 6. 清理 macOS 的 `.DS_Store` / `._*` 垃圾文件，避免拷贝到新机器时污染目录。
 
 ### 2.3 当前验证结果
@@ -824,6 +825,7 @@ FileDeck/
 | `archive-actions.mjs` | 压缩 / 解压测试：多选创建 ZIP、自定义文件名、重命名、解压到指定目录，共 6 项 |
 | `bg-menu.mjs` | 空白右键菜单测试：多选复制 / 剪切 / 删除、新建子菜单、分组、网格切换、目录属性、右键菜单不透明度，共 8 项 |
 | `terminal.mjs` | 终端测试：打开、跟随应用透明度、拆分、拖动调宽、标签页、方向切换均分、最大化、还原、关闭窗格、跟随应用锁定、磨砂弹窗与下拉、主题切换、配色下拉滚轮、自定义配色、设为默认、文本复制、Ctrl+C 复制、Ctrl+V 粘贴，共 22 项 |
+| `favorites.mjs` | 收藏夹测试：添加路径和标签、序号、相邻颜色、拖动高度、持久化、点击跳转、右键删除，共 9 项 |
 | `layout.mjs` | 窗口布局测试：布局弹窗、内容透明度与系统一致、选中方案名称主题色、下拉菜单透明度与系统一致、终端/预览互换、右侧终端调宽、底部预览调高、拆分方向、层级颜色循环、自定义布局，共 11 项 |
 | `keyboard.mjs` | 键盘导航测试：分组排序、文件悬停 / 选中不透明度、上下键按可见顺序选择、无 JS 报错，共 6 项 |
 | `write-ui.mjs` | 写入链路测试：新建 / 上传 / 删除 / 配色 / 字体 / 背景，共 16 项 |
@@ -1280,6 +1282,7 @@ bash scripts/uninstall.sh --purge --yes
 | GET | `/api/list?path=` | 目录列表 |
 | GET | `/api/meta?path=` | 元信息 |
 | GET | `/api/usage?path=` | 递归统计文件夹真实大小、文件数和子文件夹数 |
+| GET/POST/DELETE | `/api/favorites` | 收藏夹列表 / 添加 / 删除 |
 | GET | `/api/text?path=` | 文本（自动编码，最大 512KB） |
 | GET | `/api/file?path=&download=1` | 原始字节，支持 Range |
 | GET | `/raw/<绝对路径>` | 同上，用于 HTML 相对资源 |
@@ -1327,6 +1330,7 @@ npm run test:bgmenu  # 8 项：空白右键菜单 / 新建 / 分组 / 网格 / �
 npm run test:terminal # 22 项：终端拆分 / 跟随应用透明度 / 跟随应用锁定 / 磨砂弹窗与下拉 / 主题 / 下拉滚轮 / 自定义配色 / 设为默认 / 文本复制 / Ctrl+C 复制 / Ctrl+V 粘贴
 npm run test:layout   # 11 项：窗口布局 / 内容透明度 / 选中主题色 / 下拉菜单透明度 / 互换 / 终端调宽 / 预览调高 / 拆分方向 / 层级循环 / 自定义
 npm run test:keyboard # 6 项：分组排序后的上下键导航 / 悬停和选中不透明度
+npm run test:favorites # 9 项：收藏夹添加 / 跳转 / 删除 / 颜色 / 拖动
 ~~~
 
 测试会使用 `/tmp/fd-samples`、`/tmp/fd-f3` 等临时目录，不会动你的真实文件（回收站测试除外，用的是临时目录）。

@@ -1,7 +1,7 @@
 {
   "name": "filedeck",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,6 +21,7 @@
     "test:terminal": "node scripts/reset-test-settings.mjs && node scripts/terminal.mjs",
     "test:layout": "node scripts/reset-test-settings.mjs && node scripts/layout.mjs",
     "test:keyboard": "node scripts/reset-test-settings.mjs && node scripts/keyboard.mjs",
+    "test:favorites": "node scripts/reset-test-settings.mjs && node scripts/favorites.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

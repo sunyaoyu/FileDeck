@@ -21,7 +21,7 @@ const headers = { 'Content-Type': 'application/json', Cookie: cookie };
 const defaults = {
   theme: 'dark', accent: 'aurora', enFont: 'system', zhFont: 'system',
   weight: 400, fontScale: 1, colorize: true, fileColors: {}, levelColors: {},
-  layout: null, bgMode: 'custom', bgOpacity: 0.45, bgCustomId: null, bgBingDate: null,
+  layout: null, bgMode: 'custom', bgOpacity: 0.45, bgCustomId: null, bgBingDate: null, favorites: [],
 };
 await fetch(BASE + '/api/appearance', { method: 'POST', headers, body: JSON.stringify(defaults) });
 

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api';
 import type { Config, Entry } from '../types';
-import { ChevronDown, ChevronRight, CloseIcon, CollapseIcon, FolderIcon, FolderOpenIcon } from './Icons';
+import type { FavoriteItem } from '../api';
+import { ChevronDown, ChevronRight, CloseIcon, CollapseIcon, FolderIcon, FolderOpenIcon, PlusIcon, TrashIcon } from './Icons';
 
 interface Props {
   config: Config;
@@ -39,12 +41,48 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
     return set;
   });
   const widthRef = useRef(width);
+  const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
+  const [favHeight, setFavHeight] = useState(() => {
+    const v = Number(localStorage.getItem('fd-fav-h'));
+    return Number.isFinite(v) && v >= 80 && v <= 420 ? v : 172;
+  });
+  const [adding, setAdding] = useState(false);
+  const [newLabel, setNewLabel] = useState('');
+  const [newPath, setNewPath] = useState('');
+  const [favError, setFavError] = useState('');
+  const [favSaving, setFavSaving] = useState(false);
+  const [favMenu, setFavMenu] = useState<{ x: number; y: number; id: string } | null>(null);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sidebar-w', width + 'px');
     localStorage.setItem('fd-sidebar-w', String(Math.round(width)));
     widthRef.current = width;
   }, [width]);
+
+  useEffect(() => {
+    let alive = true;
+    api.favorites()
+      .then((r) => { if (alive) setFavorites(r.favorites || []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('fd-fav-h', String(Math.round(favHeight)));
+  }, [favHeight]);
+
+  useEffect(() => {
+    if (!favMenu) return;
+    const close = () => setFavMenu(null);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [favMenu]);
 
   useEffect(() => {
     setExpanded((prev) => {
@@ -97,6 +135,82 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
     setWidth(258);
   }
 
+  function startFavResize(e: React.PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const body = document.querySelector('.sidebar-body') as HTMLElement | null;
+    const max = Math.max(100, (body?.clientHeight || 500) - 110);
+    const startY = e.clientY;
+    const startH = favHeight;
+    let latest = startH;
+    let raf = 0;
+    document.body.classList.add('fd-resizing-v');
+    const paint = () => {
+      raf = 0;
+      const panel = document.querySelector('.favorites-panel') as HTMLElement | null;
+      if (panel) panel.style.height = latest + 'px';
+    };
+    const move = (ev: PointerEvent) => {
+      latest = Math.max(80, Math.min(max, startH - (ev.clientY - startY)));
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (raf) cancelAnimationFrame(raf);
+      document.body.classList.remove('fd-resizing-v');
+      const panel = document.querySelector('.favorites-panel') as HTMLElement | null;
+      if (panel) panel.style.height = latest + 'px';
+      setFavHeight(latest);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  function openAddFavorite() {
+    setAdding(true);
+    setFavError('');
+    setNewPath(currentPath);
+    const base = currentPath.split('/').filter(Boolean).pop() || '/';
+    setNewLabel(base);
+  }
+
+  async function submitFavorite(e: React.FormEvent) {
+    e.preventDefault();
+    if (favSaving) return;
+    const target = newPath.trim();
+    const label = newLabel.trim() || target.split('/').filter(Boolean).pop() || '/';
+    if (!target) { setFavError('请输入收藏路径'); return; }
+    setFavSaving(true);
+    setFavError('');
+    try {
+      const r = await api.addFavorite(target, label.slice(0, 40));
+      setFavorites(r.favorites || []);
+      setAdding(false);
+      setNewLabel('');
+      setNewPath('');
+    } catch (err) {
+      setFavError(err instanceof Error ? err.message : '添加收藏失败');
+    } finally {
+      setFavSaving(false);
+    }
+  }
+
+  async function removeFavorite(id: string) {
+    setFavMenu(null);
+    try {
+      const r = await api.deleteFavorite(id);
+      setFavorites(r.favorites || []);
+    } catch {}
+  }
+
+  function resetFavHeight() {
+    setFavHeight(172);
+  }
+
+
   return (
     <>
       {open && <div className="scrim" onClick={onClose} />}
@@ -112,6 +226,7 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
           </button>
         </div>
 
+        <div className="sidebar-body">
         <div className="tree-scroll">
           <div className="tree-section">
             <span>位置</span>
@@ -138,6 +253,81 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
           ))}
         </div>
 
+        <div
+          className="fav-resizer"
+          onPointerDown={startFavResize}
+          onDoubleClick={resetFavHeight}
+          title="拖动调整收藏夹高度，双击复位"
+        />
+
+        <section className="favorites-panel" style={{ height: favHeight }}>
+          <div className="tree-section favorites-head">
+            <span>收藏夹</span>
+            <button
+              type="button"
+              className="fav-add"
+              onClick={openAddFavorite}
+              title="添加收藏"
+            >
+              <PlusIcon size={12} />
+              <span>添加</span>
+            </button>
+          </div>
+
+          {adding && (
+            <form className="fav-form" onSubmit={submitFavorite}>
+              <input
+                className="fav-input"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                placeholder="标签"
+                maxLength={40}
+              />
+              <input
+                className="fav-input mono"
+                value={newPath}
+                onChange={(e) => setNewPath(e.target.value)}
+                placeholder="/绝对路径"
+                spellCheck={false}
+              />
+              {favError && <div className="fav-error">{favError}</div>}
+              <div className="fav-form-actions">
+                <button type="button" className="btn tiny" onClick={() => setAdding(false)}>取消</button>
+                <button type="submit" className="btn tiny primary" disabled={favSaving}>
+                  {favSaving ? '添加中…' : '添加'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="favorites-scroll">
+            {favorites.length === 0 && !adding && (
+              <div className="fav-empty">点右上角「添加」收藏路径</div>
+            )}
+            {favorites.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                className={'fav-row' + (currentPath === item.path ? ' active' : '')}
+                title={item.path + '（右键删除）'}
+                onClick={() => onNavigate(item.path)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setFavMenu({
+                    x: Math.min(e.clientX, window.innerWidth - 170),
+                    y: Math.min(e.clientY, window.innerHeight - 52),
+                    id: item.id,
+                  });
+                }}
+              >
+                <span className="fav-index" data-color={index % 8}>{index + 1}</span>
+                <span className="fav-name">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+        </div>
+
         <div className="sidebar-foot">
           <span className="foot-hint">文件浏览 / 管理</span>
           <button className="link-btn" onClick={onLogout}>退出登录</button>
@@ -150,6 +340,21 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
           title="拖动调整宽度，双击恢复默认"
         />
       </aside>
+      {favMenu && createPortal(
+        <>
+          <div className="menu-scrim" onClick={() => setFavMenu(null)} />
+          <div
+            className="menu context-menu"
+            style={{ left: favMenu.x, top: favMenu.y, position: 'fixed' }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button onClick={() => removeFavorite(favMenu.id)}>
+              <TrashIcon size={13} /> 删除收藏
+            </button>
+          </div>
+        </>,
+        document.body,
+      )}
     </>
   );
 }

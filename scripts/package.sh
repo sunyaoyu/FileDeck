@@ -40,6 +40,7 @@ const runtime = {
 fs.writeFileSync(process.argv[1], JSON.stringify(runtime, null, 2) + "\n");
 ' "$STAGE/package.json"
 cp README.md "$STAGE/README.md" 2>/dev/null || true
+cp CHANGELOG.md "$STAGE/CHANGELOG.md" 2>/dev/null || true
 if [ -f docs/DEPLOY.md ]; then mkdir -p "$STAGE/docs"; cp docs/DEPLOY.md "$STAGE/docs/DEPLOY.md"; fi
 if [ -d docs/screenshots ]; then
   mkdir -p "$STAGE/docs/screenshots"
@@ -78,6 +79,7 @@ mkdir -p "$SRC_STAGE"
 cp -a src server public scripts docs "$SRC_STAGE/"
 cp package.json package-lock.json index.html vite.config.ts tsconfig.json "$SRC_STAGE/"
 cp README.md "$SRC_STAGE/README.md" 2>/dev/null || true
+cp CHANGELOG.md "$SRC_STAGE/CHANGELOG.md" 2>/dev/null || true
 cp .gitignore "$SRC_STAGE/.gitignore" 2>/dev/null || true
 tar -czf "$OUT/$SRC_NAME.tar.gz" -C "$OUT" "$SRC_NAME"
 sha256sum "$OUT/$SRC_NAME.tar.gz" > "$OUT/$SRC_NAME.tar.gz.sha256"
