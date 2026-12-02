@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import type { Config, Entry } from '../types';
 import type { FavoriteItem } from '../api';
-import { ChevronDown, ChevronRight, CloseIcon, CollapseIcon, FolderIcon, FolderOpenIcon, PlusIcon, TrashIcon } from './Icons';
+import { ChevronDown, ChevronRight, CloseIcon, CollapseIcon, CopyIcon, EditIcon, FolderIcon, FolderOpenIcon, PlusIcon, TrashIcon } from './Icons';
 
 interface Props {
   config: Config;
@@ -51,6 +51,9 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
   const [newPath, setNewPath] = useState('');
   const [favError, setFavError] = useState('');
   const [favSaving, setFavSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [favNotice, setFavNotice] = useState('');
+  const noticeTimer = useRef<number | null>(null);
   const [favMenu, setFavMenu] = useState<{ x: number; y: number; id: string } | null>(null);
 
   useEffect(() => {
@@ -169,12 +172,47 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
     window.addEventListener('pointercancel', up);
   }
 
+  function flashNotice(text: string) {
+    setFavNotice(text);
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setFavNotice(''), 1600);
+  }
+
+  async function writeClipboard(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch { return false; }
+    }
+  }
+
   function openAddFavorite() {
+    setEditingId(null);
     setAdding(true);
     setFavError('');
     setNewPath(currentPath);
     const base = currentPath.split('/').filter(Boolean).pop() || '/';
     setNewLabel(base);
+  }
+
+  function openEditFavorite(item: FavoriteItem) {
+    setFavMenu(null);
+    setEditingId(item.id);
+    setAdding(true);
+    setFavError('');
+    setNewLabel(item.label);
+    setNewPath(item.path);
   }
 
   async function submitFavorite(e: React.FormEvent) {
@@ -186,13 +224,16 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
     setFavSaving(true);
     setFavError('');
     try {
-      const r = await api.addFavorite(target, label.slice(0, 40));
+      const r = editingId
+        ? await api.updateFavorite(editingId, target, label.slice(0, 40))
+        : await api.addFavorite(target, label.slice(0, 40));
       setFavorites(r.favorites || []);
       setAdding(false);
+      setEditingId(null);
       setNewLabel('');
       setNewPath('');
     } catch (err) {
-      setFavError(err instanceof Error ? err.message : '添加收藏失败');
+      setFavError(err instanceof Error ? err.message : '保存收藏失败');
     } finally {
       setFavSaving(false);
     }
@@ -206,9 +247,17 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
     } catch {}
   }
 
+  async function copyFavoritePath(item: FavoriteItem) {
+    setFavMenu(null);
+    const ok = await writeClipboard(item.path);
+    flashNotice(ok ? '路径已复制' : '复制失败');
+  }
+
   function resetFavHeight() {
     setFavHeight(172);
   }
+
+  const menuFavorite = favMenu ? favorites.find((f) => f.id === favMenu.id) || null : null;
 
 
   return (
@@ -274,8 +323,11 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
             </button>
           </div>
 
+          {favNotice && <div className="fav-notice">{favNotice}</div>}
+
           {adding && (
             <form className="fav-form" onSubmit={submitFavorite}>
+              <div className="fav-form-title">{editingId ? '编辑收藏' : '添加收藏'}</div>
               <input
                 className="fav-input"
                 value={newLabel}
@@ -292,9 +344,9 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
               />
               {favError && <div className="fav-error">{favError}</div>}
               <div className="fav-form-actions">
-                <button type="button" className="btn tiny" onClick={() => setAdding(false)}>取消</button>
+                <button type="button" className="btn tiny" onClick={() => { setAdding(false); setEditingId(null); }}>取消</button>
                 <button type="submit" className="btn tiny primary" disabled={favSaving}>
-                  {favSaving ? '添加中…' : '添加'}
+                  {favSaving ? '保存中…' : editingId ? '保存' : '添加'}
                 </button>
               </div>
             </form>
@@ -309,7 +361,7 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
                 key={item.id}
                 type="button"
                 className={'fav-row' + (currentPath === item.path ? ' active' : '')}
-                title={item.path + '（右键删除）'}
+                title={item.path + '（右键编辑 / 复制路径 / 删除）'}
                 onClick={() => onNavigate(item.path)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -348,8 +400,14 @@ export default function Sidebar({ config, currentPath, open, onNavigate, onClose
             style={{ left: favMenu.x, top: favMenu.y, position: 'fixed' }}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <button onClick={() => removeFavorite(favMenu.id)}>
-              <TrashIcon size={13} /> 删除收藏
+            <button disabled={!menuFavorite} onClick={() => { if (menuFavorite) openEditFavorite(menuFavorite); }}>
+              <EditIcon size={13} /> 编辑
+            </button>
+            <button disabled={!menuFavorite} onClick={() => { if (menuFavorite) void copyFavoritePath(menuFavorite); }}>
+              <CopyIcon size={13} /> 复制路径
+            </button>
+            <button className="danger" onClick={() => removeFavorite(favMenu.id)}>
+              <TrashIcon size={13} /> 删除
             </button>
           </div>
         </>,
